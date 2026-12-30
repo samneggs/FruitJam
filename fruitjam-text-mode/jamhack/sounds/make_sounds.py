@@ -29,7 +29,7 @@ def fade(x, a=.003, r=.03):
     x = x.copy(); a, r = int(a * R), int(r * R); x[:a] *= np.linspace(0, 1, a); x[-r:] *= np.linspace(1, 0, r); return x
 def save(name, x, peak=.9, loop=False):
     x = shape(x, lambda f: (f < 10000).astype(float), loop)[::2]
-    if not loop: x = fade(x, .001, .02) if name else x
+    if not loop: x = fade(x, .003, .03)
     x = x / np.abs(x).max() * peak
     if loop: x = np.append(x, x[0])         # the mixer's loop is one sample shorter than the file
     w = wave.open(OUT + name + '.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
@@ -119,7 +119,7 @@ def music():
 
 # ---- building blocks for effects ----
 def ring(freqs, decays, amps, s):           # struck metal, stone, wood
-    t = T(s); return sum(a * np.exp(-t / d) * np.sin(2 * np.pi * f * t + rng.random() * 6.28) for f, d, a in zip(freqs, decays, amps))
+    t = T(s); return sum(a * np.exp(-t / d) * np.sin(2 * np.pi * f * t ) * np.minimum(1, t / .005) for f, d, a in zip(freqs, decays, amps))
 def clink(f, s=.35): return ring(f * np.array([1, 1.53, 2.31, 3.17, 4.4]), s * np.array([.3, .22, .16, .1, .06]), [1, .8, .7, .5, .3], s)
 def swell(s, at, k=2):                      # rises until at (0-1), then falls
     t = np.linspace(0, 1, int(s * R)); return np.where(t < at, (t / at) ** k, ((1 - t) / (1 - at)) ** k)
@@ -138,7 +138,17 @@ def chain(s, n):
     x = np.zeros(int(s * R) + R)
     for t in np.sort(rng.beta(1.3, 1.8, n)) * s: c = clink(rng.uniform(1300, 3000), rng.uniform(.12, .35)); i = int(t * R); x[i:i + len(c)] += c * rng.uniform(.15, 1)
     return x
-def thud(f, s, hit=.4): t = T(s); return np.sin(2 * np.pi * np.cumsum(f * (1 + 1.2 * np.exp(-t / .02))) / R) * np.exp(-t / (s / 5)) + hit * band(noise(s), 100, 1400) * np.exp(-t / .02)
+def soft(x, a=.004, r=.02): return fade(x, a, min(r, len(x) / R / 3))      # no click at either end
+def thud(f, s, hit=.4): t = T(s); return soft(np.sin(2 * np.pi * np.cumsum(f * (1 + 1.2 * np.exp(-t / .02))) / R) * np.exp(-t / (s / 5)) + hit * band(noise(s), 100, 1400) * np.exp(-t / .02), .003, .03)
+
+def groan(s, lo, hi):                       # a door: like creak, but one voice instead of separate clicks
+    t = T(s); f = lo * 2.6 + (hi - lo) * np.sin(np.pi * t / s) ** 2
+    p = np.cumsum(f * np.interp(t, np.linspace(0, s, 14), rng.uniform(.95, 1.05, 14))) / R
+    x = sum(np.sin(2 * np.pi * h * p) / h ** .8 * np.exp(-((h * hi * 1.6 - 430) / 420) ** 2) for h in range(1, 12))
+    x = band(x, 90, 1500) * np.sin(np.pi * t / s) ** 1.2; return .55 * x / np.abs(x).max()
+def flutter(s):                             # flames: low noise whose level wavers a dozen times a second
+    w = band(noise(s), 0, 12); w = 1 + .6 * w / np.abs(w).max()
+    x = band(noise(s), 150, 900) * w * swell(s, .2, 1.2); return .35 * x / np.abs(x).max()
 
 def dungeon():
     S = 48; N = S * R; x = np.zeros(N); f = np.fft.rfftfreq(N, 1 / R)
@@ -160,9 +170,9 @@ def dungeon():
 def effects():
     hall = lambda x, w=.3, s=.7: reverb(x, s, w)
     cat = lambda *p: (lambda L: [L.__setitem__(slice(int(a * R), int(a * R) + len(x)), L[int(a * R):int(a * R) + len(x)] + x) for a, x in p] and L)(np.zeros(max(int(a * R) + len(x) for a, x in p)))
-    grit = lambda s, lo, hi, d: band(noise(s), lo, hi) * np.exp(-T(s) / d)
+    grit = lambda s, lo, hi, d: soft(band(noise(s), lo, min(hi, 3000)) * np.exp(-T(s) / d), .006)
     for i, f in ((1, 95), (2, 82)): save('step%d' % i, hall(cat((0, thud(f, .12, .5)), (.035, grit(.09, 700, 3500, .018) * .6)), .2, .4), .45)
-    save('door', hall(cat((0, creak(.75, 25, 90) * 1.0), (.62, thud(90, .35) * .8)), .4, 1.1), .8)
+    save('door', hall(cat((0, groan(.75, 25, 90) * 1.0), (.62, thud(90, .35) * .8)), .4, 1.1), .8)
     whoosh = lambda s, lo, hi: shape(noise(s), lambda f: np.exp(-((np.log(f + 1) - np.log((lo * hi) ** .5)) / .5) ** 2)) * swell(s, .45)
     save('swing', whoosh(.24, 500, 2600), .5); save('dodge', whoosh(.2, 300, 1300), .45)
     slash = grit(.16, 900, 6500, .035); meat = thud(120, .22, .9)
@@ -176,16 +186,15 @@ def effects():
     pluck = lambda f, s=.5: ring([f, 2 * f, 3 * f, 4.2 * f], [s * .35, s * .2, s * .12, s * .06], [1, .4, .2, .1], s)
     save('pickup', hall(cat((0, pluck(587)), (.08, pluck(880))), .3, .6), .5)
     save('blade', hall(cat((0, whoosh(.3, 2500, 7000) * .6), (.12, clink(1500, .9))), .4, 1.0), .6)
-    save('chest', hall(cat((0, creak(.45, 30, 70)), (.42, thud(100, .25)), (.5, clink(2600, .3)), (.6, clink(3200, .3)), (.72, clink(2900, .3))), .35, .8), .65)
+    save('chest', hall(cat((0, groan(.45, 30, 70)), (.42, thud(100, .25)), (.5, clink(2600, .3)), (.6, clink(3200, .3)), (.72, clink(2900, .3))), .35, .8), .65)
     save('eat', cat(*[(t, grit(.1, 600, 4200, .022) * a) for t, a in ((0, 1), (.05, .5), (.24, .9), (.28, .6), (.48, .7))]), .5)
-    gl = lambda f: np.sin(2 * np.pi * np.cumsum(f * (1 + 6 * T(.09))) / R) * np.exp(-T(.09) / .03)
+    gl = lambda f: np.sin(2 * np.pi * np.cumsum(f * (1 + 6 * T(.09))) / R) * np.sin(np.pi * T(.09) / .09) ** 2
     save('drink', hall(cat((0, gl(330)), (.15, gl(300)), (.29, gl(360)), (.45, gl(320))), .15, .4), .6)
-    crackle = lambda s, n: cat((0, np.zeros(int(s * R))), *[(t, grit(.03, 900, 7000, .004) * rng.uniform(.3, 1)) for t in rng.uniform(0, s - .05, n)])
-    save('torch', cat((0, band(noise(.9), 200, 1700) * swell(.9, .2, 1.4) * 1.2), (.1, crackle(.8, 22) * .8)), .6)
-    save('torchout', cat((0, band(noise(.8), 1800, 7000) * np.exp(-T(.8) / .18) * swell(.8, .05, 1))), .4)
+    save('torch', cat((0, band(noise(.9), 120, 700) * swell(.9, .2, 1.4) * 1.2), (.1, flutter(.8) * .8)), .6)
+    save('torchout', cat((0, band(noise(.8), 400, 1800) * np.exp(-T(.8) / .18) * swell(.8, .05, 1))), .4)
     boom = lambda s: band(noise(s), 40, 900) * swell(s, .12, 1.6) * 2.4
-    save('fire', hall(cat((0, boom(1.2)), (0, thud(70, .8)), (.1, crackle(1.0, 40) * .9)), .35, 1.0), .9)
-    save('breath', hall(cat((0, boom(1.9)), (0, band(noise(1.9), 700, 3200) * swell(1.9, .3, 1.5) * .8), (.1, crackle(1.7, 60))), .4, 1.3), .95)
+    save('fire', hall(cat((0, boom(1.2)), (0, thud(70, .8)), (.1, flutter(1.0) * .9)), .35, 1.0), .9)
+    save('breath', hall(cat((0, boom(1.9)), (0, band(noise(1.9), 700, 3200) * swell(1.9, .3, 1.5) * .8), (.1, flutter(1.7))), .4, 1.3), .95)
     ro = voice(glide((70, 105, 92, 60, 45), 2.0), 2.0, ((260, 90, 1), (620, 160, .8), (1300, 300, .4)), .9, .09)
     save('roar', hall(ro / np.abs(ro).max() * swell(2.0, .25, 1.1), .5, 1.8), .95)
     save('inhale', hall(band(noise(1.3), 350, 1500) * np.linspace(0, 1, int(1.3 * R)) ** 2, .35, .8), .6)

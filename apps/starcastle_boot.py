@@ -24,7 +24,5 @@ shared_state.FLAG_ADDR = FLAG_ADDR
 
 from starcastle import *
 
-
-
-
-
+if __name__ == '__main__':
+    main()

@@ -11,7 +11,7 @@ A real-time fluid simulation driven by an FM synthesizer, on an RP2350 in MicroP
 
 ## Running it
 
-Hardware: an Adafruit Fruit Jam, or another RP2350 board with 8 MB PSRAM and HSTX wired to an HDMI/DVI connector. Developed on a Fruit Jam running MicroPython 1.27, SparkFun IoT RedBoard RP2350 build. **It doesn't start on the official MicroPython v1.30.0 yet**: it stops with "arena landed in PSRAM", because v1.30 leaves a largest SRAM block of 347 KB and it needs 365 KB. See [`drivers/`](../../drivers). A gamepad (`gamepadfast`, I2C) is optional.
+Hardware: an Adafruit Fruit Jam, or another RP2350 board with 8 MB PSRAM and HSTX wired to an HDMI/DVI connector. Developed on a Fruit Jam running MicroPython 1.27, SparkFun IoT RedBoard RP2350 build. It also runs on the official MicroPython v1.30.0 (65 frames per second on a Fruit Jam); see [`drivers/`](../../drivers). A gamepad (`gamepadfast`, I2C) is optional.
 
 1. Copy the drivers to the board's root or `/lib`: `drivers/dvi_rp2_hstx_audio.py`, `drivers/hdmi_audio.py`, `drivers/colors.py`, `drivers/gamepadfast.py`. Precompiling the two HDMI drivers with `mpy-cross -march=armv7emsp` keeps more SRAM free.
 2. Copy everything in `board/` to a `/FluidFM` folder on the board, including `board/tunes/`.
@@ -23,7 +23,7 @@ Gamepad: START cycles tune + bars / tune / drones + bars / drones / silent; up/d
 
 ## Building from source
 
-The `src/` tools run on a Linux host (developed on a Raspberry Pi 5) with Python 3, `pyserial` and `mpy-cross` 1.27 on the path, talking to the board's raw REPL over USB (`rp.py` uses the first `/dev/ttyACM*`).
+The `src/` tools run on a Linux host (developed on a Raspberry Pi 5) with Python 3, `pyserial` and `mpy-cross` on the path (v1.30 recommended: 1.27 miscompiles some Viper code), talking to the board's raw REPL over USB (`rp.py` uses the first `/dev/ttyACM*`).
 
 | File | Purpose |
 |---|---|

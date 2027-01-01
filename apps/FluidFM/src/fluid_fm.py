@@ -27,26 +27,34 @@ AUDIO_RATE = 32000
 SLOTS_B, CB_B = 19152, 24592            # the driver's two big bytearrays with audio (asserted below)
 SYN_B = 2048 + 2048 + 1024 + 512 + 1024 + 1792 + 16  # synth (voice state for up to 12 voices), spectrum blocks, background tables, row counters
 
-# right after the soft reset: kernels first (their code lands in SRAM), then one arena for every big
-# buffer, then the drivers. Imported first, the drivers fragment SRAM and the fifth field won't fit.
-STAGE1 = r'''
+# Right after the soft reset, in the smallest possible module (fluid_s0): kernels first (their code lands in SRAM),
+# then one arena for every big buffer. MicroPython v1.30 leaves only 2 to 3 KB more than the arena needs, so nothing
+# else may load before it, not even the rest of this setup. The drivers come after it, in STAGE1: imported first,
+# they fragment SRAM.
+ARENA_B = 320 * 240 + 4 * W * H + 5 * 2 * W * H + SLOTS_B      # screen, pressure, five float16 fields, driver slots
+STAGE0 = r'''
 import sys
 if '/FluidFM' not in sys.path: sys.path.insert(0, '/FluidFM')   # the demo's modules live in /FluidFM
 import fluid16_k as fluid_k
-import machine, gc, uctypes
-from machine import mem32, mem16
+import machine, gc
 gc.collect()
-N = W * H
 machine.freq(246_000_000)
-mem32[0x40010058] = 2 << 16             # HSTX clk / 2 (as the template)
-mem32[0x40010054] = 1 << 11
 import hdmi_audio as _ha                  # its tables in SRAM (in PSRAM the IRQ takes ~3x longer)
 gc.collect()
 CBB = bytearray(CB_B)                    # first fit: the ~37 KB hole hdmi_audio leaves low in SRAM
 SYNB = bytearray(SYN_B)                  # ... and the rest of that hole
-ARENA = bytearray(320 * 240 + 4 * N + 5 * 2 * N + SLOTS_B)   # the ~365 KB block above it
+gc.collect()
+ARENA = bytearray(ARENA_B)               # the ~365 KB block above it
+'''
+
+STAGE1 = r'''
+import uctypes
+from machine import mem32, mem16
+N = W * H
+mem32[0x40010058] = 2 << 16             # HSTX clk / 2 (as the template)
+mem32[0x40010054] = 1 << 11
 _a = uctypes.addressof(ARENA)
-assert min(_a, uctypes.addressof(CBB), uctypes.addressof(SYNB)) >= 0x20000000, 'arena landed in PSRAM'
+assert min(_a, uctypes.addressof(CBB), uctypes.addressof(SYNB)) >= 0x20000000, 'arena landed in PSRAM: soft-reset the board first'
 def _cut(n):
     global _a
     b = uctypes.bytearray_at(_a, n); _a += n
@@ -543,27 +551,32 @@ print('preset changes:', LOG or 'none', ' final:', TIMBRES[TIMBRE][0], '/', PROG
 print('done', ITERS, 'iters omega', OMEGA_, RENDER)
 '''
 
+CONSTS = f'W, H, SLOTS_B, CB_B, AUDIO_RATE = {W}, {H}, {SLOTS_B}, {CB_B}, {AUDIO_RATE}\n'
+def stage0(): return STAGE0.replace('ARENA_B', str(ARENA_B)).replace('SYN_B', str(SYN_B)).replace('CB_B', str(CB_B))
+
 def install(build_dir=None):
-    """Standalone, everything in /FluidFM: fluid_s1.mpy (allocations, must run first), fluid_app.mpy (the demo,
-    runs forever), fluid_boot.mpy (imports both in that order), fmidi.mpy (MIDI loader) and fluidfm.py, the file
+    """Standalone, everything in /FluidFM: fluid_s0.mpy (allocations, must run first),
+    fluid_s1.mpy (display), fluid_app.mpy (the demo,
+    runs forever), fluid_boot.mpy (imports them in that order), fmidi.mpy (MIDI loader) and fluidfm.py, the file
     to run: it puts /FluidFM on sys.path and imports fluid_boot. Kernels: fluid16_gen.py --upload.
     Tunes: make_tunes.py --upload. The menu, main.py and /apps are not touched.
     build_dir: write the board files there instead of uploading (no board needed)."""
     import os, shutil, subprocess, tempfile
     mc = shutil.which('mpy-cross') or os.path.expanduser('~/.local/bin/mpy-cross')
     d = tempfile.mkdtemp()
-    open(f'{d}/fluid_s1.py', 'w').write(f'W, H, SLOTS_B, CB_B, AUDIO_RATE, SYN_B = {W}, {H}, {SLOTS_B}, {CB_B}, {AUDIO_RATE}, {SYN_B}\n' + STAGE1)
+    open(f'{d}/fluid_s0.py', 'w').write(stage0())
+    open(f'{d}/fluid_s1.py', 'w').write('from fluid_s0 import *\nfrom fluid_s0 import _ha\n' + CONSTS + STAGE1)
     open(f'{d}/fluid_app.py', 'w').write('from fluid_s1 import *\nfrom fluid_s1 import _ha\n'
         f'SECONDS, ITERS, SORB, OMEGA_, R16, R32, HROWS, RENDER, AUDIO_RATE, SHIFT, START = 0, {ITERS}, {SORB}, {OMEGA}, {R16}, {R32}, {HROWS}, {RENDER!r}, {AUDIO_RATE}, {SHIFT}, {START!r}\n' + APP)
     open(f'{d}/fluid_boot.py', 'w').write('# fluid + FM synth (cyclebench/fluid_fm.py --install): run /FluidFM/fluidfm.py\n'
-        'import fluid_s1   # first: kernels + buffers into SRAM\nimport fluid_app  # runs until SELECT is held\n')
+        'import fluid_s0   # first: kernels + buffers into SRAM\nimport fluid_s1\nimport fluid_app  # runs until SELECT is held\n')
     open(f'{d}/fluidfm.py', 'w').write('# Fluid FM: run this file (best right after a soft reset: the demo needs SRAM that nothing else has taken)\n'
         "import sys\nif '/FluidFM' not in sys.path: sys.path.insert(0, '/FluidFM')\nimport fluid_boot\n")
     subprocess.run([mc, '-march=armv7emsp', '-o', f'{d}/fluid_app.mpy', f'{d}/fluid_app.py'], check=True)
     shutil.copy('fmidi.py', d)
-    for f in ('fluid_s1', 'fluid_boot', 'fmidi'):   # .mpy: no parse garbage left in SRAM before the arena
+    for f in ('fluid_s0', 'fluid_s1', 'fluid_boot', 'fmidi'):   # .mpy: no parse garbage left in SRAM before the arena
         subprocess.run([mc, '-o', f'{d}/{f}.mpy', f'{d}/{f}.py'], check=True)
-    files = ('fluid_s1.mpy', 'fluid_app.mpy', 'fluid_boot.mpy', 'fmidi.mpy', 'fluidfm.py')
+    files = ('fluid_s0.mpy', 'fluid_s1.mpy', 'fluid_app.mpy', 'fluid_boot.mpy', 'fmidi.mpy', 'fluidfm.py')
     if build_dir:
         os.makedirs(build_dir, exist_ok=True)
         for f in files: shutil.copy(f'{d}/{f}', build_dir); print('wrote', os.path.join(build_dir, f))
@@ -578,7 +591,9 @@ def main():
     if '--install' in sys.argv: return install()
     if '--build' in sys.argv: return install(sys.argv[sys.argv.index('--build') + 1])
     b = Board(); b.soft_reset()
-    out, err = b.exec(f'W, H, SLOTS_B, CB_B, AUDIO_RATE, SYN_B = {W}, {H}, {SLOTS_B}, {CB_B}, {AUDIO_RATE}, {SYN_B}\n' + STAGE1)
+    out, err = b.exec(stage0())
+    if err: sys.exit(out + err)
+    out, err = b.exec(CONSTS + STAGE1)
     if err: sys.exit(out + err)
     print(out.strip())
     out, err = b.exec(f'SECONDS, ITERS, SORB, OMEGA_, R16, R32, HROWS, RENDER, AUDIO_RATE, SHIFT, START = {SECONDS}, {ITERS}, {SORB}, {OMEGA}, {R16}, {R32}, {HROWS}, {RENDER!r}, {AUDIO_RATE}, {SHIFT}, {START!r}\n' + APP, timeout=SECONDS + 60)

@@ -16,6 +16,7 @@
 from dvi_rp2_hstx_frame_sync_v2 import DVI_RP2_HSTX
 import colors as rv_colors
 from gamepadfast import Gamepad
+import machine
 from machine import freq, Pin
 import time, _thread, gc, array
 from time import sleep_ms

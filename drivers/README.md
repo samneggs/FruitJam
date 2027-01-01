@@ -11,9 +11,7 @@ The two video drivers, `dvi_rp2_hstx_frame_sync_v2.py` and `dvi_rp2_hstx_audio.p
 - Both drivers were run on a Fruit Jam with v1.30.0. So were the games in [`apps/`](../apps) and the
   [raytracer](../raytracer): each was started and kept drawing for several seconds. That was checked over
   USB, not by playing them through or listening to the sound.
-- **Fluid FM doesn't start on v1.30 yet.** It needs a single 365 KB block of SRAM, and v1.30 leaves 347 KB. Use the 1.27
-  build for it.
-- On any firmware, two files need a small change to run by themselves: `landscape_dvi2.py` needs `import machine` at the
-  top, and `starcastle_boot.py` needs `main()` at the end.
+- Fluid FM needs a single 365 KB block of SRAM, and v1.30 leaves only 2 to 3 KB more than that. It now reserves the block
+  before loading anything else. Copy its whole `board/` folder again, including the new `fluid_s0.mpy`.
 - If you compile files yourself, use `mpy-cross` from v1.30. Version 1.27 miscompiles some Viper code.
 - Updating the firmware can erase files on the board, so back them up first.

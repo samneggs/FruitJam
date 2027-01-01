@@ -963,6 +963,8 @@ def core0():
     ctrl[GAME_CTL_EXIT] = 1
     print('core0 done')
 
+core1_done = bytearray(1)            # set when core 1 has left its draw loop
+
 # ── Core 1: draw loop ─────────────────────────────────────────────────────────
 @micropython.viper
 def core1():
@@ -974,10 +976,14 @@ def core1():
         draw()
         #game[FPS] = 1000 // int(ticks_diff(ticks_ms(),gticks))
     print('core1 done')
+    core1_done[0] = 1
 
 def shutdown():
     global hershey
     GAME_CTL[GAME_CTL_EXIT] = 1
+    for _ in range(200):              # core 1 still draws: let it finish first (2 s at most)
+        if core1_done[0]: break
+        sleep_ms(10)
     display.deinit()
     snd.deinit()
     del hershey
@@ -1006,12 +1012,11 @@ def main():
     print('mem free:', gc.mem_free())
     _thread.start_new_thread(core1, ())
     sleep_ms(200)
-    core0() # need for debug
     try:
         core0()
-        shutdown()
     except KeyboardInterrupt:
-        shutdown()
+        pass
+    shutdown()
 
 #if __name__=='__main__':
 #    main()

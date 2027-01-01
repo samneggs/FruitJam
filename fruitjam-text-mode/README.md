@@ -20,8 +20,11 @@ t.put(10, 5, 'at x=10, y=5')
 ```
 
 ## Install
-Run these from this folder. You need MicroPython with `rp2.HSTX`. Stock MicroPython 1.27 doesn't have it; this was developed on the SparkFun IoT
-RedBoard RP2350 build of 1.27.0, running on a Fruit Jam. The compiled files only run on the RP2350's Arm cores.
+Run these from this folder. Use the official **MicroPython v1.30.0**
+[SparkFun IoT RedBoard RP2350 build](https://micropython.org/download/SPARKFUN_IOTREDBOARD_RP2350/), which also runs on a Fruit Jam.
+JamHack was run on it with the files in `lib/`. This was developed on a custom 1.27.0 build; stock 1.27 has no `rp2.HSTX`.
+If you have an earlier copy, update `lib/`: its old video driver fails on v1.30. The compiled files only run on the
+RP2350's Arm cores.
 
 ```bash
 mpremote mkdir :/lib            # skip if it exists

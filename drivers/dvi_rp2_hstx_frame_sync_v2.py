@@ -24,6 +24,23 @@ from uctypes import addressof
 import colors as rv_colors
 import memory as rv_memory
 
+def _hstx_reg(hstx, name, value):
+    # csr / expand_shift / expand_tmds: a method before v1.30, an attribute since
+    reg = getattr(hstx, name)
+    if callable(reg):
+        reg(value)
+    else:
+        setattr(hstx, name, value)
+
+def _hstx_bit(hstx, pin, value):
+    # output bit register of GPIO 12-19: bit(gpio, x) before v1.30, bit[gpio - 12] = x since
+    bit = hstx.bit
+    if callable(bit):
+        bit(pin, value)
+    else:
+        bit[pin - 12] = value
+
+
 class DVI_RP2_HSTX():
     """
     Red Vision DVI/HDMI display driver using the RP2350 HSTX interface. Only
@@ -258,7 +275,7 @@ class DVI_RP2_HSTX():
             raw_n_shifts = 1,
             raw_shift = 0
         )
-        self._hstx.expand_shift(expand_shift)
+        _hstx_reg(self._hstx, 'expand_shift', expand_shift)
 
         # Configure the HSTX TMDS encoder based on the selected color mode.
         # 
@@ -318,7 +335,7 @@ class DVI_RP2_HSTX():
                 l0_nbits =  7, # 8 bits (blue)
                 l0_rot   =  0, # Shift right  0 bits to align MSB
             )
-        self._hstx.expand_tmds(expand_tmds)
+        _hstx_reg(self._hstx, 'expand_tmds', expand_tmds)
 
         # Set which GPIO pins output which data bits.
         # 
@@ -344,14 +361,14 @@ class DVI_RP2_HSTX():
         # 
         # Each lane is a differential pair, so the `_n` pin of each pair is the
         # same as the `_p` pin but inverted.
-        self._hstx.bit(self._pin_clk_p, self._hstx.pack_bit(clk=1,              inv=0))
-        self._hstx.bit(self._pin_clk_n, self._hstx.pack_bit(clk=1,              inv=1))
-        self._hstx.bit(self._pin_d0_p,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=0))
-        self._hstx.bit(self._pin_d0_n,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=1))
-        self._hstx.bit(self._pin_d1_p,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=0))
-        self._hstx.bit(self._pin_d1_n,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=1))
-        self._hstx.bit(self._pin_d2_p,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=0))
-        self._hstx.bit(self._pin_d2_n,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=1))
+        _hstx_bit(self._hstx, self._pin_clk_p, self._hstx.pack_bit(clk=1,              inv=0))
+        _hstx_bit(self._hstx, self._pin_clk_n, self._hstx.pack_bit(clk=1,              inv=1))
+        _hstx_bit(self._hstx, self._pin_d0_p,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=0))
+        _hstx_bit(self._hstx, self._pin_d0_n,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=1))
+        _hstx_bit(self._hstx, self._pin_d1_p,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=0))
+        _hstx_bit(self._hstx, self._pin_d1_n,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=1))
+        _hstx_bit(self._hstx, self._pin_d2_p,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=0))
+        _hstx_bit(self._hstx, self._pin_d2_n,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=1))
 
         # Set all HSTX pins (GPIO 12-19) to ALT function for HSTX output.
         for i in range(12, 20):
@@ -382,7 +399,7 @@ class DVI_RP2_HSTX():
             expand_enable = 1,
             enable = 1
         )
-        self._hstx.csr(csr)
+        _hstx_reg(self._hstx, 'csr', csr)
 
     def _configure_dmas(self):
         """
@@ -1130,7 +1147,7 @@ class DVI_RP2_HSTX():
 
         # Disable HSTX.
         try:
-            self._hstx.csr(0)
+            _hstx_reg(self._hstx, 'csr', 0)
         except Exception:
             pass
 

@@ -56,6 +56,23 @@ def _sync(v, h, c1=0, c2=0):
     return (_TMDS_CTRL[c2] << 20) | (_TMDS_CTRL[c1] << 10) | _TMDS_CTRL[(v << 1) | h]
 
 
+def _hstx_reg(hstx, name, value):
+    # csr / expand_shift / expand_tmds: a method before v1.30, an attribute since
+    reg = getattr(hstx, name)
+    if callable(reg):
+        reg(value)
+    else:
+        setattr(hstx, name, value)
+
+def _hstx_bit(hstx, pin, value):
+    # output bit register of GPIO 12-19: bit(gpio, x) before v1.30, bit[gpio - 12] = x since
+    bit = hstx.bit
+    if callable(bit):
+        bit(pin, value)
+    else:
+        bit[pin - 12] = value
+
+
 class DVI_RP2_HSTX():
     _H_FRONT_PORCH   = 16
     _H_SYNC_WIDTH    = 96
@@ -202,7 +219,7 @@ class DVI_RP2_HSTX():
             raw_n_shifts = 1,
             raw_shift = 0
         )
-        self._hstx.expand_shift(expand_shift)
+        _hstx_reg(self._hstx, 'expand_shift', expand_shift)
 
         if self._color_mode == rv_colors.COLOR_MODE_BGR233:
             expand_tmds = self._hstx.pack_expand_tmds(
@@ -228,16 +245,16 @@ class DVI_RP2_HSTX():
                 l1_nbits = 7, l1_rot = 8,
                 l0_nbits = 7, l0_rot = 0,
             )
-        self._hstx.expand_tmds(expand_tmds)
+        _hstx_reg(self._hstx, 'expand_tmds', expand_tmds)
 
-        self._hstx.bit(self._pin_clk_p, self._hstx.pack_bit(clk=1,              inv=0))
-        self._hstx.bit(self._pin_clk_n, self._hstx.pack_bit(clk=1,              inv=1))
-        self._hstx.bit(self._pin_d0_p,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=0))
-        self._hstx.bit(self._pin_d0_n,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=1))
-        self._hstx.bit(self._pin_d1_p,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=0))
-        self._hstx.bit(self._pin_d1_n,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=1))
-        self._hstx.bit(self._pin_d2_p,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=0))
-        self._hstx.bit(self._pin_d2_n,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=1))
+        _hstx_bit(self._hstx, self._pin_clk_p, self._hstx.pack_bit(clk=1,              inv=0))
+        _hstx_bit(self._hstx, self._pin_clk_n, self._hstx.pack_bit(clk=1,              inv=1))
+        _hstx_bit(self._hstx, self._pin_d0_p,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=0))
+        _hstx_bit(self._hstx, self._pin_d0_n,  self._hstx.pack_bit(sel_p= 0, sel_n= 1, inv=1))
+        _hstx_bit(self._hstx, self._pin_d1_p,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=0))
+        _hstx_bit(self._hstx, self._pin_d1_n,  self._hstx.pack_bit(sel_p=10, sel_n=11, inv=1))
+        _hstx_bit(self._hstx, self._pin_d2_p,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=0))
+        _hstx_bit(self._hstx, self._pin_d2_n,  self._hstx.pack_bit(sel_p=20, sel_n=21, inv=1))
 
         for i in range(12, 20):
             machine.Pin(i, mode=machine.Pin.ALT, alt=machine.Pin.ALT_HSTX)
@@ -249,7 +266,7 @@ class DVI_RP2_HSTX():
             expand_enable = 1,
             enable = 1
         )
-        self._hstx.csr(csr)
+        _hstx_reg(self._hstx, 'csr', csr)
 
     def _configure_dmas(self):
         # Dispatcher feeds control blocks to the executer; executer feeds HSTX.
@@ -580,7 +597,7 @@ class DVI_RP2_HSTX():
             machine.mem32[0x50000000 + 0x464] = mask   # DMA CHAN_ABORT
 
         try:
-            self._hstx.csr(0)
+            _hstx_reg(self._hstx, 'csr', 0)
         except Exception:
             pass
 

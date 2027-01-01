@@ -285,11 +285,11 @@ class SDSPI:
             try:
                 self._cmd(12, 0, stuff=True)
                 self._wait_ready()
-            except SDError:
+            except OSError:
                 pass
             self._end()
             self.reinit()
-        except SDError:
+        except OSError:
             pass
 
     # ------------------------------------------------------------- block device
@@ -316,7 +316,7 @@ class SDSPI:
             try:
                 self._read(lba, mv, n)
                 return
-            except SDError as e:
+            except OSError as e:     # SDError, or v1.30's EIO when the SPI lost a byte
                 if attempt == RETRIES:
                     raise SDError("read failed at lba %d: %s" % (lba, e))
                 self.crc_errors += 1
@@ -383,7 +383,7 @@ class SDSPI:
                 if self.verify:
                     self._verify(lba, mv, n)
                 return
-            except SDError as e:
+            except OSError as e:     # SDError, or v1.30's EIO when the SPI lost a byte
                 if attempt == RETRIES:
                     raise SDError("write failed at lba %d: %s" % (lba, e))
                 self.write_errors += 1

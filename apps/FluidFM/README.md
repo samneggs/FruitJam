@@ -11,7 +11,7 @@ A real-time fluid simulation driven by an FM synthesizer, on an RP2350 in MicroP
 
 ## Running it
 
-Hardware: an Adafruit Fruit Jam, or another RP2350 board with 8 MB PSRAM and HSTX wired to an HDMI/DVI connector. Developed on a Fruit Jam running MicroPython 1.27, SparkFun IoT RedBoard RP2350 build. The video driver it uses has been updated for the official MicroPython v1.30.0 (see [`drivers/`](../../drivers)), but Fluid FM itself hasn't been re-tested on it. A gamepad (`gamepadfast`, I2C) is optional.
+Hardware: an Adafruit Fruit Jam, or another RP2350 board with 8 MB PSRAM and HSTX wired to an HDMI/DVI connector. Developed on a Fruit Jam running MicroPython 1.27, SparkFun IoT RedBoard RP2350 build. **It doesn't start on the official MicroPython v1.30.0 yet**: it stops with "arena landed in PSRAM", because v1.30 leaves a largest SRAM block of 347 KB and it needs 365 KB. See [`drivers/`](../../drivers). A gamepad (`gamepadfast`, I2C) is optional.
 
 1. Copy the drivers to the board's root or `/lib`: `drivers/dvi_rp2_hstx_audio.py`, `drivers/hdmi_audio.py`, `drivers/colors.py`, `drivers/gamepadfast.py`. Precompiling the two HDMI drivers with `mpy-cross -march=armv7emsp` keeps more SRAM free.
 2. Copy everything in `board/` to a `/FluidFM` folder on the board, including `board/tunes/`.
